@@ -5,6 +5,10 @@ import { readFile, readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import * as schema from "./schema/index.js";
+import { PostgresAdapter } from "./adapters/postgres.js";
+import { SqliteAdapter } from "./adapters/sqlite.js";
+import type { DatabaseAdapter } from "./adapters/base.js";
+import { resolveDatabaseTarget } from "./runtime-config.js";
 
 const MIGRATIONS_FOLDER = fileURLToPath(new URL("./migrations", import.meta.url));
 const DRIZZLE_MIGRATIONS_TABLE = "__drizzle_migrations";
@@ -12,6 +16,27 @@ const MIGRATIONS_JOURNAL_JSON = fileURLToPath(new URL("./migrations/meta/_journa
 
 function createUtilitySql(url: string) {
   return postgres(url, { max: 1, onnotice: () => {} });
+}
+
+/**
+ * Creates a database adapter based on the resolved database target
+ * This is the main entry point for database operations
+ */
+export function createDatabaseAdapter(): DatabaseAdapter {
+  const target = resolveDatabaseTarget();
+
+  switch (target.mode) {
+    case "postgres":
+      return new PostgresAdapter({ connectionString: target.connectionString });
+    case "sqlite":
+      return new SqliteAdapter({ databaseFile: target.databaseFile });
+    case "embedded-postgres":
+      // For now, embedded-postgres uses the same adapter as postgres
+      // The migration runtime handles starting/stopping the embedded postgres
+      return new PostgresAdapter({ connectionString: `postgresql://localhost:${target.port}/paperclip` });
+    default:
+      throw new Error(`Unsupported database mode: ${(target as any).mode}`);
+  }
 }
 
 function isSafeIdentifier(value: string): boolean {
@@ -738,3 +763,12 @@ export async function ensurePostgresDatabase(
 }
 
 export type Db = ReturnType<typeof createDb>;
+
+/**
+ * Legacy createDb function - creates a database client
+ * For new code, prefer using createDatabaseAdapter() directly
+ */
+export function createDb(url: string) {
+  const sql = postgres(url);
+  return drizzlePg(sql, { schema });
+}

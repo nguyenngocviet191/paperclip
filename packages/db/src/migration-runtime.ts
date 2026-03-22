@@ -26,6 +26,7 @@ export type MigrationConnection = {
   connectionString: string;
   source: string;
   stop: () => Promise<void>;
+  mode: "postgres" | "embedded-postgres" | "sqlite";
 };
 
 function readRunningPostmasterPid(postmasterPidFile: string): number | null {
@@ -165,6 +166,16 @@ export async function resolveMigrationConnection(): Promise<MigrationConnection>
       connectionString: target.connectionString,
       source: target.source,
       stop: async () => {},
+      mode: "postgres",
+    };
+  }
+
+  if (target.mode === "sqlite") {
+    return {
+      connectionString: target.databaseFile,
+      source: target.source,
+      stop: async () => {},
+      mode: "sqlite",
     };
   }
 
