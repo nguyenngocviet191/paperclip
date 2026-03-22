@@ -55,18 +55,21 @@ async function loadEmbeddedPostgresCtor(): Promise<EmbeddedPostgresCtor> {
   const require = createRequire(import.meta.url);
   const resolveCandidates = [
     path.resolve(fileURLToPath(new URL("../..", import.meta.url))),
-    path.resolve(fileURLToPath(new URL("../../server", import.meta.url))),
-    path.resolve(fileURLToPath(new URL("../../cli", import.meta.url))),
+    path.resolve(fileURLToPath(new URL("../../../server", import.meta.url))),
+    path.resolve(fileURLToPath(new URL("../../../cli", import.meta.url))),
+    path.resolve(fileURLToPath(new URL("../../../", import.meta.url))),
     process.cwd(),
   ];
 
   try {
     const resolvedModulePath = require.resolve("embedded-postgres", { paths: resolveCandidates });
+    console.error(`[db] loading embedded-postgres from ${resolvedModulePath}`);
     const mod = await import(pathToFileURL(resolvedModulePath).href);
     return mod.default as EmbeddedPostgresCtor;
-  } catch {
+  } catch (error) {
+    console.error("[db] loadEmbeddedPostgresCtor failed:", error);
     throw new Error(
-      "Embedded PostgreSQL support requires dependency `embedded-postgres`. Reinstall dependencies and try again.",
+      `Embedded PostgreSQL support requires dependency \`embedded-postgres\`. Reinstall dependencies and try again. (Original error: ${error})`,
     );
   }
 }
@@ -76,6 +79,31 @@ async function ensureEmbeddedPostgresConnection(
   preferredPort: number,
 ): Promise<MigrationConnection> {
   const EmbeddedPostgres = await loadEmbeddedPostgresCtor();
+  const startupLogBuffer: string[] = [];
+  const STARTUP_LOG_LIMIT = 80;
+  const appendStartupLog = (message: unknown) => {
+    const text =
+      typeof message === "string"
+        ? message
+        : message instanceof Error
+          ? message.message
+          : String(message ?? "");
+    for (const lineRaw of text.split(/\r?\n/)) {
+      const line = lineRaw.trim();
+      if (!line) continue;
+      startupLogBuffer.push(line);
+      if (startupLogBuffer.length > STARTUP_LOG_LIMIT) {
+        startupLogBuffer.splice(0, startupLogBuffer.length - STARTUP_LOG_LIMIT);
+      }
+    }
+  };
+  const formatStartupFailure = (phase: "initialise" | "start", error: unknown): Error => {
+    const message =
+      error instanceof Error ? error.message : typeof error === "string" ? error : String(error);
+    const logSummary =
+      startupLogBuffer.length > 0 ? ` Recent embedded-postgres logs: ${startupLogBuffer.join(" | ")}` : "";
+    return new Error(`Embedded PostgreSQL failed during ${phase}: ${message}.${logSummary}`);
+  };
   const postmasterPidFile = path.resolve(dataDir, "postmaster.pid");
   const runningPid = readRunningPostmasterPid(postmasterPidFile);
   const runningPort = readPidFilePort(postmasterPidFile);
@@ -98,17 +126,25 @@ async function ensureEmbeddedPostgresConnection(
     port: preferredPort,
     persistent: true,
     initdbFlags: ["--encoding=UTF8", "--locale=C"],
-    onLog: () => {},
-    onError: () => {},
+    onLog: appendStartupLog,
+    onError: appendStartupLog,
   });
 
   if (!existsSync(path.resolve(dataDir, "PG_VERSION"))) {
-    await instance.initialise();
+    try {
+      await instance.initialise();
+    } catch (error) {
+      throw formatStartupFailure("initialise", error);
+    }
   }
   if (existsSync(postmasterPidFile)) {
     rmSync(postmasterPidFile, { force: true });
   }
-  await instance.start();
+  try {
+    await instance.start();
+  } catch (error) {
+    throw formatStartupFailure("start", error);
+  }
 
   const adminConnectionString = `postgres://paperclip:paperclip@127.0.0.1:${preferredPort}/postgres`;
   await ensurePostgresDatabase(adminConnectionString, "paperclip");
