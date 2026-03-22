@@ -25,19 +25,23 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc && cp -r src/migrations dist/migrations",
+    "build": "tsc && cp -r src/migrations dist/migrations && cp -r src/migrations/sqlite dist/migrations/sqlite",
     "clean": "rm -rf dist",
     "typecheck": "tsc --noEmit",
-    "generate": "tsc -p tsconfig.json && drizzle-kit generate",
+    "generate": "drizzle-kit generate",
+    "generate:pg": "tsc -p tsconfig.json && drizzle-kit generate --config=drizzle.config.ts",
+    "generate:sqlite": "tsc -p tsconfig.json && drizzle-kit generate --config=drizzle.config.sqlite.ts",
     "migrate": "tsx src/migrate.ts",
     "seed": "tsx src/seed.ts"
   },
   "dependencies": {
     "@paperclipai/shared": "workspace:*",
+    "better-sqlite3": "^11.7.0",
     "drizzle-orm": "^0.38.4",
     "postgres": "^3.4.5"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^7.6.12",
     "@types/node": "^24.6.0",
     "drizzle-kit": "^0.31.9",
     "tsx": "^4.19.2",

@@ -9,12 +9,14 @@ const INSTANCE_ID_RE = /^[a-zA-Z0-9_-]+$/;
 
 type PartialConfig = {
   database?: {
-    mode?: "embedded-postgres" | "postgres";
+    mode?: "embedded-postgres" | "postgres" | "sqlite";
+    engine?: "embedded-postgres" | "postgres" | "sqlite";
     connectionString?: string;
     embeddedPostgresDataDir?: string;
     embeddedPostgresPort?: number;
     pgliteDataDir?: string;
     pglitePort?: number;
+    sqliteFile?: string;
   };
 };
 
@@ -31,6 +33,13 @@ export type ResolvedDatabaseTarget =
       dataDir: string;
       port: number;
       source: `embedded-postgres@${number}`;
+      configPath: string;
+      envPath: string;
+    }
+  | {
+      mode: "sqlite";
+      databaseFile: string;
+      source: "config.database.engine" | "default";
       configPath: string;
       envPath: string;
     };
@@ -66,6 +75,10 @@ function resolveDefaultConfigPath(): string {
 
 function resolveDefaultEmbeddedPostgresDir(): string {
   return path.resolve(resolvePaperclipHomeDir(), "instances", resolvePaperclipInstanceId(), "db");
+}
+
+function resolveDefaultSqliteFile(): string {
+  return path.resolve(resolvePaperclipHomeDir(), "instances", resolvePaperclipInstanceId(), "db", "paperclip.sqlite");
 }
 
 function resolveHomeAwarePath(value: string): string {
@@ -197,7 +210,9 @@ function readConfig(configPath: string): PartialConfig | null {
   return {
     database: database
       ? {
-          mode: database.mode === "postgres" ? "postgres" : "embedded-postgres",
+          mode: database.mode === "postgres" ? "postgres"
+            : database.mode === "sqlite" ? "sqlite"
+            : "embedded-postgres",
           connectionString:
             typeof database.connectionString === "string" ? database.connectionString : undefined,
           embeddedPostgresDataDir:
@@ -207,6 +222,7 @@ function readConfig(configPath: string): PartialConfig | null {
           embeddedPostgresPort: asPositiveInt(database.embeddedPostgresPort) ?? undefined,
           pgliteDataDir: typeof database.pgliteDataDir === "string" ? database.pgliteDataDir : undefined,
           pglitePort: asPositiveInt(database.pglitePort) ?? undefined,
+          sqliteFile: typeof database.sqliteFile === "string" ? database.sqliteFile : undefined,
         }
       : undefined,
   };
@@ -217,6 +233,7 @@ export function resolveDatabaseTarget(): ResolvedDatabaseTarget {
   const envPath = resolvePaperclipEnvPath(configPath);
   const envEntries = readEnvEntries(envPath);
 
+  // DATABASE_URL environment variable always forces PostgreSQL
   const envUrl = process.env.DATABASE_URL?.trim();
   if (envUrl) {
     return {
@@ -228,6 +245,7 @@ export function resolveDatabaseTarget(): ResolvedDatabaseTarget {
     };
   }
 
+  // DATABASE_URL from .env file also forces PostgreSQL
   const fileEnvUrl = envEntries.DATABASE_URL?.trim();
   if (fileEnvUrl) {
     return {
@@ -240,8 +258,11 @@ export function resolveDatabaseTarget(): ResolvedDatabaseTarget {
   }
 
   const config = readConfig(configPath);
+
+  // Explicit PostgreSQL mode with connection string
   const connectionString = config?.database?.connectionString?.trim();
-  if (config?.database?.mode === "postgres" && connectionString) {
+  const dbMode = config?.database?.mode ?? config?.database?.engine;
+  if (dbMode === "postgres" && connectionString) {
     return {
       mode: "postgres",
       connectionString,
@@ -251,16 +272,42 @@ export function resolveDatabaseTarget(): ResolvedDatabaseTarget {
     };
   }
 
-  const port = config?.database?.embeddedPostgresPort ?? 54329;
-  const dataDir = resolveHomeAwarePath(
-    config?.database?.embeddedPostgresDataDir ?? resolveDefaultEmbeddedPostgresDir(),
-  );
+  // Explicit SQLite mode
+  if (dbMode === "sqlite") {
+    return {
+      mode: "sqlite",
+      databaseFile: resolveHomeAwarePath(
+        config?.database?.sqliteFile ?? resolveDefaultSqliteFile(),
+      ),
+      source: "config.database.engine",
+      configPath,
+      envPath,
+    };
+  }
 
+  // Explicit embedded-postgres mode
+  if (dbMode === "embedded-postgres") {
+    const port = config?.database?.embeddedPostgresPort ?? 54329;
+    const dataDir = resolveHomeAwarePath(
+      config?.database?.embeddedPostgresDataDir ?? resolveDefaultEmbeddedPostgresDir(),
+    );
+
+    return {
+      mode: "embedded-postgres",
+      dataDir,
+      port,
+      source: `embedded-postgres@${port}`,
+      configPath,
+      envPath,
+    };
+  }
+
+  // Default: SQLite for new local installs (Phase 2)
+  // This changes the default from embedded-postgres to sqlite
   return {
-    mode: "embedded-postgres",
-    dataDir,
-    port,
-    source: `embedded-postgres@${port}`,
+    mode: "sqlite",
+    databaseFile: resolveHomeAwarePath(resolveDefaultSqliteFile()),
+    source: "default",
     configPath,
     envPath,
   };

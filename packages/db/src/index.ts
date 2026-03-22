@@ -9,7 +9,11 @@ export {
   migratePostgresIfEmpty,
   type MigrationBootstrapResult,
   type Db,
+  createDatabaseAdapter,
 } from "./client.js";
+export { PostgresAdapter } from "./adapters/postgres.js";
+export { SqliteAdapter } from "./adapters/sqlite.js";
+export type { DatabaseAdapter, MigrationState as AdapterMigrationState, ResolvedDatabaseTarget } from "./adapters/base.js";
 export {
   runDatabaseBackup,
   runDatabaseRestore,

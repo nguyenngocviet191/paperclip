@@ -2,6 +2,11 @@ import { inspectMigrations } from "./client.js";
 import { resolveMigrationConnection } from "./migration-runtime.js";
 
 const jsonMode = process.argv.includes("--json");
+const log = (...args: unknown[]) => {
+  if (!jsonMode) {
+    console.error(...args);
+  }
+};
 
 async function main(): Promise<void> {
   const connection = await resolveMigrationConnection();
@@ -42,4 +47,11 @@ async function main(): Promise<void> {
   }
 }
 
-await main();
+log("[db] Starting migration-status check...");
+try {
+  await main();
+  log("[db] migration-status check completed.");
+} catch (error) {
+  console.error("[db] migration-status check failed with error:", error);
+  process.exit(1);
+}
