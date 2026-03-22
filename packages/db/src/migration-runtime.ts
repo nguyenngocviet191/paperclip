@@ -117,6 +117,7 @@ async function ensureEmbeddedPostgresConnection(
       connectionString: `postgres://paperclip:paperclip@127.0.0.1:${port}/paperclip`,
       source: `embedded-postgres@${port}`,
       stop: async () => {},
+      mode: "embedded-postgres",
     };
   }
 
@@ -156,6 +157,7 @@ async function ensureEmbeddedPostgresConnection(
     stop: async () => {
       await instance.stop();
     },
+    mode: "embedded-postgres",
   };
 }
 

@@ -17,7 +17,7 @@ export const companies = sqliteTable(
     spentMonthlyCents: integer("spent_monthly_cents").notNull().default(0),
     requireBoardApprovalForNewAgents: integer("require_board_approval_for_new_agents", { mode: "boolean" })
       .notNull()
-      .default(1),
+      .default(true),
     brandColor: text("brand_color"),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),

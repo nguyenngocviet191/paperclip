@@ -763,12 +763,3 @@ export async function ensurePostgresDatabase(
 }
 
 export type Db = ReturnType<typeof createDb>;
-
-/**
- * Legacy createDb function - creates a database client
- * For new code, prefer using createDatabaseAdapter() directly
- */
-export function createDb(url: string) {
-  const sql = postgres(url);
-  return drizzlePg(sql, { schema });
-}

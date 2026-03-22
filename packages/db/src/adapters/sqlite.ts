@@ -7,12 +7,13 @@ import { createHash } from "node:crypto";
 import { copyFile, mkdir, readFile, readdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { drizzle as drizzleSqlite } from "drizzle-orm/better-sqlite3";
 import { migrate as migrateSqlite } from "drizzle-orm/better-sqlite3/migrator";
 import Database from "better-sqlite3";
 import type { DatabaseAdapter, MigrationState, BackupResult } from "./base.js";
 
-const SQLITE_MIGRATIONS_FOLDER = new URL("../migrations/sqlite", import.meta.url);
+const SQLITE_MIGRATIONS_FOLDER = fileURLToPath(new URL("../migrations/sqlite", import.meta.url));
 const DRIZZLE_MIGRATIONS_TABLE = "__drizzle_migrations";
 
 interface SqliteAdapterOptions {
